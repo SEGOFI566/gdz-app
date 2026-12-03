@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -34,7 +35,7 @@ class ChatService {
     final uri = Uri.parse(_apiUrl);
     final body = jsonEncode({
       'messages': [
-        for (final m in messages) {'role': m.role, 'content': m.content},
+        for (final m in messages) {'role': m.role, 'content': m.apiContent},
       ],
     });
 
@@ -101,10 +102,37 @@ class ChatService {
 }
 
 class ChatMessage {
-  const ChatMessage({required this.role, required this.content});
+  const ChatMessage({
+    required this.role,
+    required this.content,
+    this.imageBytes,
+    this.imageMimeType,
+  });
 
   final String role; // 'system' | 'user' | 'assistant'
   final String content;
+  final Uint8List? imageBytes;
+  final String? imageMimeType;
+
+  bool get hasImage => imageBytes != null && imageBytes!.isNotEmpty;
+
+  Object get apiContent {
+    if (!hasImage) return content;
+    final mime = (imageMimeType == null || imageMimeType!.isEmpty)
+        ? 'image/jpeg'
+        : imageMimeType!;
+    final dataUrl = 'data:$mime;base64,${base64Encode(imageBytes!)}';
+    final parts = <Map<String, Object>>[];
+    final text = content.trim();
+    if (text.isNotEmpty) {
+      parts.add({'type': 'text', 'text': text});
+    }
+    parts.add({
+      'type': 'image_url',
+      'image_url': {'url': dataUrl},
+    });
+    return parts;
+  }
 }
 
 class ChatException implements Exception {

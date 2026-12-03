@@ -61,11 +61,29 @@ export default {
       return json({ error: 'messages array is required' }, 400, corsHeaders);
     }
 
-    // Keep only simple role/content messages; cap history to limit cost.
+    // Keep only role/content messages; cap history to limit cost.
     const safeMessages = messages
-      .filter((m) => m && typeof m.role === 'string' && typeof m.content === 'string')
+      .filter((m) => m && typeof m.role === 'string' && (typeof m.content === 'string' || Array.isArray(m.content)))
       .slice(-20)
-      .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+      .map((m) => {
+        if (typeof m.content === 'string') {
+          return { role: m.role, content: m.content.slice(0, 4000) };
+        }
+        const parts = m.content
+          .filter((p) => p && typeof p.type === 'string')
+          .slice(0, 4)
+          .map((p) => {
+            if (p.type === 'text' && typeof p.text === 'string') {
+              return { type: 'text', text: p.text.slice(0, 4000) };
+            }
+            if (p.type === 'image_url' && p.image_url && typeof p.image_url.url === 'string') {
+              return { type: 'image_url', image_url: { url: p.image_url.url.slice(0, 8_000_000) } };
+            }
+            return null;
+          })
+          .filter(Boolean);
+        return { role: m.role, content: parts };
+      });
 
     const baseUrl = (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
     const model = env.OPENAI_MODEL || 'gpt-4o-mini';

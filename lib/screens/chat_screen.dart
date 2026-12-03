@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../chat_service.dart';
 import '../theme.dart';
@@ -28,6 +31,9 @@ class _ChatScreenState extends State<ChatScreen> {
   ];
 
   bool _sending = false;
+  final ImagePicker _picker = ImagePicker();
+  Uint8List? _pendingImageBytes;
+  String? _pendingImageMime;
 
   static const ChatMessage _systemPrompt = ChatMessage(
     role: 'system',
@@ -53,13 +59,60 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
+  Future<void> _pickImage() async {
+    if (_sending) return;
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1600,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _pendingImageBytes = bytes;
+        _pendingImageMime = _mimeFromName(file.name);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось выбрать изображение.')),
+      );
+    }
+  }
+
+  void _clearPendingImage() {
+    setState(() {
+      _pendingImageBytes = null;
+      _pendingImageMime = null;
+    });
+  }
+
+  static String _mimeFromName(String name) {
+    final lower = name.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    return 'image/jpeg';
+  }
+
   Future<void> _send() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _sending) return;
+    final imageBytes = _pendingImageBytes;
+    final imageMime = _pendingImageMime;
+    if ((text.isEmpty && imageBytes == null) || _sending) return;
 
     _controller.clear();
     setState(() {
-      _messages.add(ChatMessage(role: 'user', content: text));
+      _messages.add(ChatMessage(
+        role: 'user',
+        content: text.isEmpty ? 'Что на изображении?' : text,
+        imageBytes: imageBytes,
+        imageMimeType: imageMime,
+      ));
+      _pendingImageBytes = null;
+      _pendingImageMime = null;
       _sending = true;
     });
     _scrollToEnd();
@@ -201,47 +254,112 @@ class _ChatScreenState extends State<ChatScreen> {
                 top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
               ),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    focusNode: _focus,
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    decoration: const InputDecoration(
-                      hintText: 'Задай вопрос...',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  height: 48,
-                  width: 48,
-                  child: FilledButton(
-                    onPressed: canSend ? _send : null,
-                    style: FilledButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      backgroundColor: kAccent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                if (_pendingImageBytes != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              _pendingImageBytes!,
+                              width: 96,
+                              height: 96,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            top: -6,
+                            right: -6,
+                            child: InkWell(
+                              onTap: _clearPendingImage,
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 24,
+                                height: 24,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surface,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(context).colorScheme.outlineVariant,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: _sending
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.arrow_upward_rounded),
                   ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    SizedBox(
+                      height: 48,
+                      width: 48,
+                      child: IconButton.filledTonal(
+                        onPressed: canSend ? _pickImage : null,
+                        tooltip: 'Прикрепить фото',
+                        icon: const Icon(Icons.image_outlined),
+                        style: IconButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focus,
+                        minLines: 1,
+                        maxLines: 4,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _send(),
+                        decoration: const InputDecoration(
+                          hintText: 'Задай вопрос...',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      height: 48,
+                      width: 48,
+                      child: FilledButton(
+                        onPressed: canSend ? _send : null,
+                        style: FilledButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          backgroundColor: kAccent,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: _sending
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.arrow_upward_rounded),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -293,9 +411,28 @@ class _ChatBubble extends StatelessWidget {
             ),
           ],
         ),
-        child: SelectableText(
-          message.content,
-          style: TextStyle(fontSize: 14, height: 1.45, color: fg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (message.hasImage)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    message.imageBytes!,
+                    width: 240,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+            if (message.content.trim().isNotEmpty)
+              SelectableText(
+                message.content,
+                style: TextStyle(fontSize: 14, height: 1.45, color: fg),
+              ),
+          ],
         ),
       ),
     );
