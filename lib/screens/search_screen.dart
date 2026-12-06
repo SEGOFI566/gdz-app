@@ -114,7 +114,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     label: Text(query),
                     onPressed: () => _setQuery(query),
                     backgroundColor: Theme.of(context).colorScheme.surface,
-                    side: const BorderSide(color: Color(0xFFE7E4EF)),
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -265,7 +267,9 @@ class _SearchScreenState extends State<SearchScreen> {
               _textbookId = null;
             }),
             backgroundColor: Theme.of(context).colorScheme.surface,
-            side: const BorderSide(color: Color(0xFFE7E4EF)),
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
@@ -287,7 +291,9 @@ class _SearchScreenState extends State<SearchScreen> {
     required ValueChanged<T> onSelected,
   }) {
     final fg = active ? kAccent : Theme.of(context).colorScheme.onSurface;
-    final bg = active ? kAccent.withValues(alpha: 0.10) : Colors.white;
+    final bg = active
+        ? kAccent.withValues(alpha: 0.10)
+        : Theme.of(context).colorScheme.surface;
     final border =
         active ? kAccent.withValues(alpha: 0.35) : Theme.of(context).colorScheme.outlineVariant;
     return PopupMenuButton<T>(
